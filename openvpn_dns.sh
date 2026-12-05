@@ -167,6 +167,10 @@ instalar() {
   fi
 
   ip_publica > "${DIR_MT}/ip_publica"
+  if compgen -G "${DIR_SERVER}/mt*.conf" >/dev/null; then
+    log "Base de OpenVPN revisada. Ya hay MikroTik dados de alta: para otro, use «Agregar MikroTik»."
+    return 0
+  fi
   log "OpenVPN instalado (RouterOS v6/v7). Se agrega el primer MikroTik."
   agregar_mikrotik
 }
@@ -205,16 +209,35 @@ EOF
   echo ""
 }
 
+puerto_ocupado() {
+  ss -Hltn "sport = :$1" 2>/dev/null | grep -q .
+}
+
+# Quita todo lo que dejó un alta fallida, para que el número N quede libre otra vez.
+deshacer_mikrotik() {
+  local n="$1" puerto="$2"
+  systemctl disable --now "openvpn-server@mt${n}.service" >/dev/null 2>&1 || true
+  rm -f "${DIR_SERVER}/mt${n}.conf"
+  rm -rf "${DIR_MT}/ccd-${n}"
+  sed -i "/^[^:]*:${n}:/d" "$USUARIOS"
+  if ufw_activo; then
+    ufw delete allow "${puerto}/tcp" >/dev/null 2>&1 || true
+  fi
+}
+
 agregar_mikrotik() {
   local n="" i usuario clave puerto ip_vps ip_pub
   [[ -s "${DIR_MT}/server.crt" ]] || die "OpenVPN no está instalado. Ejecute primero la opción 1."
   for ((i = 1; i <= MAX_MIKROTIK; i++)); do
-    if [[ ! -e "${DIR_SERVER}/mt${i}.conf" ]]; then
-      n="$i"
-      break
+    if [[ -e "${DIR_SERVER}/mt${i}.conf" ]]; then continue; fi
+    if puerto_ocupado "$((PUERTO_BASE + i))"; then
+      warn "El puerto $((PUERTO_BASE + i))/tcp ya lo usa otro servicio: se salta el MikroTik ${i}."
+      continue
     fi
+    n="$i"
+    break
   done
-  [[ -n "$n" ]] || die "Ya hay ${MAX_MIKROTIK} MikroTik, el máximo (MAX_MIKROTIK)."
+  [[ -n "$n" ]] || die "No queda ningún número libre entre 1 y ${MAX_MIKROTIK} (MAX_MIKROTIK) con su puerto disponible."
   respaldar
 
   puerto=$((PUERTO_BASE + n))
@@ -270,11 +293,14 @@ EOF
     ufw allow "${puerto}/tcp" comment "OpenVPN MikroTik ${n}" >/dev/null
   fi
 
-  systemctl enable --now "openvpn-server@mt${n}.service" || true
+  # enable --now no reinicia una unidad que ya corría: enable + restart.
+  systemctl enable "openvpn-server@mt${n}.service" >/dev/null 2>&1 || true
+  systemctl restart "openvpn-server@mt${n}.service" || true
   sleep 2
   if ! systemctl is-active --quiet "openvpn-server@mt${n}.service"; then
     journalctl -u "openvpn-server@mt${n}" -n 20 --no-pager >&2 || true
-    die "La instancia mt${n} no arrancó."
+    deshacer_mikrotik "$n" "$puerto"
+    die "La instancia mt${n} no arrancó; se deshizo el alta (el log está arriba)."
   fi
 
   ip_pub="$(cat "${DIR_MT}/ip_publica" 2>/dev/null || true)"
