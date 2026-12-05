@@ -1,4 +1,4 @@
-# openvpn-dns-mikrotik
+# openvpn-mikrotik
 
 Instalador OpenVPN para hasta 10 MikroTik (RouterOS v6 y v7) que llegan a un VPS **sin NAT**:
 lo que los abonados mandan al VPS por el túnel conserva su IP real.
@@ -10,7 +10,7 @@ lo que los abonados mandan al VPS por el túnel conserva su IP real.
 En un VPS Debian 11+ o Ubuntu 22.04+, como root:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/mtandazo35/openvpn-dns-mikrotik/main/openvpn_dns.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/mtandazo35/openvpn-mikrotik/main/openvpn_dns.sh)
 ```
 
 Abre el menú: **1** instala OpenVPN y agrega el primer MikroTik, **2** agrega otro. Al final
@@ -19,8 +19,8 @@ imprime el usuario, la clave (solo esa vez) y los comandos para pegar en el Mikr
 Sin menú:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/mtandazo35/openvpn-dns-mikrotik/main/openvpn_dns.sh) instalar
-bash <(curl -fsSL https://raw.githubusercontent.com/mtandazo35/openvpn-dns-mikrotik/main/openvpn_dns.sh) agregar
+bash <(curl -fsSL https://raw.githubusercontent.com/mtandazo35/openvpn-mikrotik/main/openvpn_dns.sh) instalar
+bash <(curl -fsSL https://raw.githubusercontent.com/mtandazo35/openvpn-mikrotik/main/openvpn_dns.sh) agregar
 ```
 
 ## Cómo funciona
