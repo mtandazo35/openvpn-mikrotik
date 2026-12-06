@@ -3,7 +3,9 @@
 Instalador OpenVPN para hasta 10 MikroTik (RouterOS v6 y v7) que llegan a un VPS **sin NAT**:
 lo que los abonados mandan al VPS por el túnel conserva su IP real.
 
-> **Estado:** todavía sin probar en un VPS. No usar en producción hasta que esta nota desaparezca.
+> **Estado:** probado en producción con 4 MikroTik (RouterOS) sobre Debian 13 y OpenVPN 2.6, varios con la
+> misma red de abonados: cada respuesta vuelve por su túnel, una clave no vale en la instancia de otro y la ruta
+> blackhole evita que el tráfico al VPS salga por la WAN cuando el túnel cae.
 
 ## ⚡ Quick install (one-liner)
 
