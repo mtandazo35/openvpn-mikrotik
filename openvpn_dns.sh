@@ -88,8 +88,10 @@ ip_publica() {
   echo "CAMBIE_POR_IP_PUBLICA_DEL_VPS"
 }
 
-ufw_activo() {
-  command -v ufw >/dev/null 2>&1 && LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'
+# Con UFW instalado la regla se agrega aunque esté apagado: queda guardada y vale en cuanto
+# alguien lo active (p. ej. un instalador que se corre después). Sin UFW no se toca nada.
+ufw_instalado() {
+  command -v ufw >/dev/null 2>&1
 }
 
 crear_pki() {
@@ -220,7 +222,7 @@ deshacer_mikrotik() {
   rm -f "${DIR_SERVER}/mt${n}.conf"
   rm -rf "${DIR_MT}/ccd-${n}"
   sed -i "/^[^:]*:${n}:/d" "$USUARIOS"
-  if ufw_activo; then
+  if ufw_instalado; then
     ufw delete allow "${puerto}/tcp" >/dev/null 2>&1 || true
   fi
 }
@@ -289,8 +291,11 @@ verb 3
 EOF
   chmod 0600 "${DIR_SERVER}/mt${n}.conf"
 
-  if ufw_activo; then
+  if ufw_instalado; then
     ufw allow "${puerto}/tcp" comment "OpenVPN MikroTik ${n}" >/dev/null
+    log "UFW: abierto ${puerto}/tcp."
+  else
+    log "UFW no está instalado: no se agrega regla (abra ${puerto}/tcp si usa otro firewall)."
   fi
 
   # enable --now no reinicia una unidad que ya corría: enable + restart.

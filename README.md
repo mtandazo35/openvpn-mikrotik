@@ -60,8 +60,9 @@ Antes de cada cambio deja un respaldo de `/etc/openvpn` y `/etc/ufw` en
 ## Requisitos
 
 - Debian 11+ o Ubuntu 22.04+ (OpenVPN 2.5 o superior), root, `/dev/net/tun`.
-- El proveedor debe dejar pasar `1195-1204/tcp`. Si UFW está activo, el script abre el puerto
-  de cada MikroTik; con otro firewall, abrirlo a mano.
+- El proveedor debe dejar pasar `1195-1204/tcp`. Si UFW está instalado (activo o no), el
+  script agrega la regla del puerto de cada MikroTik: con UFW apagado queda guardada y vale en
+  cuanto se active. Sin UFW no toca nada; con otro firewall, abrirlo a mano.
 - El servicio del VPS que atienda a los abonados tiene que escuchar en `100.64.N.1` (o responder
   desde la dirección en la que recibió). Si escucha en `0.0.0.0` sin eso, sus respuestas UDP salen
   con la IP pública y no entran en la tabla del túnel.
