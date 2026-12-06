@@ -50,6 +50,8 @@ abonado 192.168.1.10 ──► MikroTik N ──(túnel N, sin NAT)──► VPS
 bash openvpn_dns.sh              # menú
 bash openvpn_dns.sh instalar     # instala y agrega el primer MikroTik
 bash openvpn_dns.sh agregar      # agrega otro MikroTik
+bash openvpn_dns.sh restringir-tuneles 53   # opcional: por los túneles solo esos puertos
+bash openvpn_dns.sh abrir-tuneles           # quita esa restricción
 ```
 
 Al agregar un MikroTik el script imprime los comandos para pegar en RouterOS v7 o v6:
@@ -63,6 +65,20 @@ con la IP privada del abonado; además conntrack podría dejar fijado ese camino
 de reconectar. Con el túnel arriba gana su ruta (distancia 0) y la blackhole no actúa. La
 interfaz `ovpn-client` es fija: sobrevive al reinicio con el mismo nombre y la regla de forward
 vuelve a valer sola al reconectar.
+
+### Opcional: por los túneles solo ciertos puertos
+
+Cada túnel acepta cualquier IP de origen (es lo que permite redes de abonados repetidas). Si el
+VPS permite SSH, un panel o un exporter por IP de origen sin mirar la interfaz (lo normal en
+UFW: `22/tcp ALLOW 10.0.0.0/24`), un origen falsificado que entre por un túnel llega a
+`100.64.N.1` en esos puertos, y la respuesta vuelve por el mismo túnel.
+
+La opción 3 del menú (o `restringir-tuneles <puertos>`) agrega en `/etc/ufw/before.rules`, antes
+de las reglas de usuario, un bloque que por `tun+` acepta solo los puertos indicados (TCP y UDP)
+y las respuestas de conexiones ya abiertas, y descarta el resto. Para un DNS: `53` (o `53 853`
+con DoT). No se aplica sola porque cada VPS sirve algo distinto por el túnel; se puede volver a
+correr para cambiar los puertos, y la opción 4 (`abrir-tuneles`) la quita. Necesita UFW; con UFW
+apagado el bloque queda guardado y vale al activarlo.
 
 Antes de cada cambio deja un respaldo de `/etc/openvpn` y `/etc/ufw` en
 `/root/backups/openvpn-mt-<fecha>.tar.gz`.

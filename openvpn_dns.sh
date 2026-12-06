@@ -13,6 +13,8 @@
 # Uso: bash openvpn_dns.sh              menú
 #      bash openvpn_dns.sh instalar     instala y agrega el primer MikroTik
 #      bash openvpn_dns.sh agregar      agrega un MikroTik
+#      bash openvpn_dns.sh restringir-tuneles 53   (opcional) por los túneles solo esos puertos
+#      bash openvpn_dns.sh abrir-tuneles           quita esa restricción
 
 set -Eeuo pipefail
 umask 077
@@ -92,6 +94,94 @@ ip_publica() {
 # alguien lo active (p. ej. un instalador que se corre después). Sin UFW no se toca nada.
 ufw_instalado() {
   command -v ufw >/dev/null 2>&1
+}
+
+################ OPCIONAL: restringir lo que entra por los túneles ################
+# Cada túnel acepta cualquier IP de origen (iroute 0/1 + 128/1). Si el VPS permite SSH u otro
+# servicio por IP de origen (sin mirar la interfaz), un origen falsificado por un túnel llegaría
+# a RED_BASE.N.1. Esta opción deja entrar por tun+ solo los puertos indicados (más las
+# respuestas de conexiones ya abiertas) y descarta el resto, antes de las reglas de usuario de
+# UFW. No se aplica sola: cada VPS sirve algo distinto por el túnel.
+UFW_BEFORE="/etc/ufw/before.rules"
+MARCA_INI="# BEGIN openvpn-mikrotik: puertos permitidos por los tuneles"
+MARCA_FIN="# END openvpn-mikrotik"
+
+quitar_bloque_tuneles() {
+  local tmp
+  tmp="$(mktemp)"
+  awk -v ini="$MARCA_INI" -v fin="$MARCA_FIN" '
+    $0 == ini { dentro = 1; next }
+    dentro && $0 == fin { dentro = 0; next }
+    !dentro { print }' "$UFW_BEFORE" > "$tmp"
+  cat "$tmp" > "$UFW_BEFORE"
+  rm -f "$tmp"
+}
+
+aplicar_ufw() {
+  if LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then
+    ufw reload >/dev/null
+    log "UFW recargado."
+  else
+    log "UFW está apagado: las reglas quedan guardadas y valen en cuanto se active."
+  fi
+}
+
+restringir_tuneles() {
+  local entrada="${1:-}" p puertos=() tmp bloque
+  ufw_instalado || die "Esta opción usa UFW y no está instalado."
+  [[ -f "$UFW_BEFORE" ]] || die "No existe ${UFW_BEFORE}."
+  if [[ -z "$entrada" ]]; then
+    set +e
+    entrada=$(dialog --clear --backtitle "OpenVPN MikroTik" \
+      --title "Restringir lo que entra por los túneles" \
+      --inputbox "Puertos que el VPS atiende por los túneles (TCP y UDP), separados por espacio o coma.\nTodo lo demás que entre por tun+ se descarta (SSH, paneles, exporters...).\nEjemplo DNS: 53" \
+      11 76 "53" 2>&1 >/dev/tty)
+    local rc=$?
+    set -e
+    clear || true
+    [[ "$rc" -eq 0 ]] || return 0
+  fi
+  for p in ${entrada//,/ }; do
+    [[ "$p" =~ ^[0-9]+$ ]] && (( p >= 1 && p <= 65535 )) || die "Puerto no válido: ${p}"
+    puertos+=("$p")
+  done
+  [[ ${#puertos[@]} -gt 0 ]] || die "Indique al menos un puerto (p. ej. 53)."
+  grep -q '^# ufw-not-local$' "$UFW_BEFORE" || die "No encuentro '# ufw-not-local' en ${UFW_BEFORE}: revíselo a mano."
+
+  respaldar
+  quitar_bloque_tuneles
+  bloque="$(mktemp)"
+  {
+    echo "$MARCA_INI"
+    echo "# Generado por openvpn_dns.sh el $(date '+%F %T'). Quitar con: bash openvpn_dns.sh abrir-tuneles"
+    for p in "${puertos[@]}"; do
+      echo "-A ufw-before-input -i tun+ -p udp --dport ${p} -j ACCEPT"
+      echo "-A ufw-before-input -i tun+ -p tcp --dport ${p} -j ACCEPT"
+    done
+    echo "-A ufw-before-input -i tun+ -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
+    echo "-A ufw-before-input -i tun+ -j DROP"
+    echo "$MARCA_FIN"
+  } > "$bloque"
+  tmp="$(mktemp)"
+  awk -v f="$bloque" '
+    $0 == "# ufw-not-local" && !h { while ((getline l < f) > 0) print l; h = 1 }
+    { print }' "$UFW_BEFORE" > "$tmp"
+  cat "$tmp" > "$UFW_BEFORE"
+  rm -f "$tmp" "$bloque"
+  aplicar_ufw
+  log "Por los túneles solo entran los puertos: ${puertos[*]} (TCP y UDP)."
+}
+
+abrir_tuneles() {
+  ufw_instalado || die "UFW no está instalado: no hay restricción que quitar."
+  if ! grep -qxF "$MARCA_INI" "$UFW_BEFORE"; then
+    log "No hay restricción de túneles puesta por este script."
+    return 0
+  fi
+  respaldar
+  quitar_bloque_tuneles
+  aplicar_ufw
+  log "Restricción quitada: por los túneles vuelven a valer las reglas normales de UFW."
 }
 
 crear_pki() {
@@ -337,9 +427,11 @@ menu() {
     --cancel-label "Salir" \
     --ok-label "Aceptar" \
     --menu "Seleccione una opción" \
-    12 70 2 \
+    14 76 4 \
     1 "Instalar OpenVPN" \
     2 "Agregar MikroTik (uno por cada ISP)" \
+    3 "Opcional: por los túneles solo ciertos puertos" \
+    4 "Opcional: quitar esa restricción" \
     2>&1 >/dev/tty)
   rc=$?
   set -e
@@ -348,6 +440,8 @@ menu() {
   case "$opcion" in
     1) instalar ;;
     2) agregar_mikrotik ;;
+    3) restringir_tuneles ;;
+    4) abrir_tuneles ;;
   esac
 }
 
@@ -356,6 +450,8 @@ check_os
 case "${1:-}" in
   instalar) instalar ;;
   agregar) agregar_mikrotik ;;
+  restringir-tuneles) shift; restringir_tuneles "$*" ;;
+  abrir-tuneles) abrir_tuneles ;;
   "") menu ;;
-  *) die "Uso: bash $0 [instalar|agregar]" ;;
+  *) die "Uso: bash $0 [instalar|agregar|restringir-tuneles [puertos]|abrir-tuneles]" ;;
 esac
