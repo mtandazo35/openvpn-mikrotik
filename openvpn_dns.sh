@@ -293,6 +293,9 @@ client-config-dir ${DIR_MT}/ccd-${n}
 topology subnet
 server ${RED_BASE}.${n}.0 255.255.255.0
 keepalive 10 120
+# OpenVPN aprende cada IP de abonado como ruta propia (aunque la CCD tenga 0/1 + 128/1);
+# con el tope de fábrica (256) los abonados que pasen de ahí se quedan sin servicio por el túnel.
+max-routes-per-client 65536
 persist-key
 persist-tun
 verb 3
