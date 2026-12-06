@@ -52,7 +52,15 @@ bash openvpn_dns.sh agregar      # agrega otro MikroTik
 
 Al agregar un MikroTik el script imprime los comandos para pegar en RouterOS v7 o v6:
 la interfaz `ovpn-client`, la excepción de NAT y la regla de forward hacia `100.64.N.1`
-(las dos al principio de su cadena).
+(las dos al principio de su cadena), y una ruta blackhole a `100.64.N.0/24` con distancia 250.
+
+La ruta blackhole cubre el rato en que el túnel está caído (reinicio del MikroTik, corte del
+VPS o de internet). Sin ella, al desaparecer la ruta del túnel, el tráfico hacia `100.64.N.1`
+seguiría la ruta por defecto y, como la excepción de NAT no lo enmascara, saldría por la WAN
+con la IP privada del abonado; además conntrack podría dejar fijado ese camino un rato después
+de reconectar. Con el túnel arriba gana su ruta (distancia 0) y la blackhole no actúa. La
+interfaz `ovpn-client` es fija: sobrevive al reinicio con el mismo nombre y la regla de forward
+vuelve a valer sola al reconectar.
 
 Antes de cada cambio deja un respaldo de `/etc/openvpn` y `/etc/ufw` en
 `/root/backups/openvpn-mt-<fecha>.tar.gz`.

@@ -209,6 +209,14 @@ EOF
 {:local p [find dynamic=no]; :if ([:len \$p] > 0) do={add chain=forward action=accept dst-address=${ip_vps} out-interface=${MIKROTIK_INTERFAZ} comment="VPS por OpenVPN" place-before=[:pick \$p 0]} else={add chain=forward action=accept dst-address=${ip_vps} out-interface=${MIKROTIK_INTERFAZ} comment="VPS por OpenVPN"}}
 EOF
   echo ""
+  echo "########## Si el túnel cae: descartar en vez de salir por la WAN ##########"
+  echo "# Con el túnel arriba manda su ruta (distancia 0). Caído, esta evita que el tráfico al VPS"
+  echo "# salga a internet con la IP privada del abonado (la regla NAT de arriba no lo enmascara)."
+  echo "# RouterOS v7:"
+  echo "/ip route add dst-address=${ip_vps%.*}.0/24 blackhole=yes distance=250 comment=\"VPS por OpenVPN: no salir por WAN si el tunel cae\""
+  echo "# RouterOS v6:"
+  echo "/ip route add dst-address=${ip_vps%.*}.0/24 type=blackhole distance=250 comment=\"VPS por OpenVPN: no salir por WAN si el tunel cae\""
+  echo ""
 }
 
 puerto_ocupado() {
