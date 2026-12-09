@@ -66,6 +66,19 @@ de reconectar. Con el túnel arriba gana su ruta (distancia 0) y la blackhole no
 interfaz `ovpn-client` es fija: sobrevive al reinicio con el mismo nombre y la regla de forward
 vuelve a valer sola al reconectar.
 
+### Reinicios de systemd-networkd
+
+Las reglas `from 100.64.N.1 lookup 1000+N` las crea el script `up` cuando sube cada túnel.
+systemd-networkd, con su valor de fábrica (`ManageForeignRoutingPolicyRules=yes`), borra al
+reiniciarse las reglas que no son suyas, y `unattended-upgrades` lo reinicia cuando actualiza
+libc6 o systemd. Los túneles siguen arriba, nadie vuelve a crear las reglas y las respuestas a
+los abonados salen por la interfaz pública: los abonados se quedan sin servicio por el túnel.
+
+`instalar` deja `/etc/systemd/networkd.conf.d/50-openvpn-mikrotik-reglas.conf` con
+`ManageForeignRoutingPolicyRules=no` y `ManageForeignRoutes=no` (vale desde el próximo reinicio
+de networkd) y vuelve a crear en el momento las reglas que falten. En un VPS ya instalado basta con
+correr otra vez `bash openvpn_dns.sh instalar`: con MikroTik dados de alta solo revisa la base.
+
 ### Opcional: por los túneles solo ciertos puertos
 
 Cada túnel acepta cualquier IP de origen (es lo que permite redes de abonados repetidas). Si el
@@ -80,7 +93,7 @@ con DoT). No se aplica sola porque cada VPS sirve algo distinto por el túnel; s
 correr para cambiar los puertos, y la opción 4 (`abrir-tuneles`) la quita. Necesita UFW; con UFW
 apagado el bloque queda guardado y vale al activarlo.
 
-Antes de cada cambio deja un respaldo de `/etc/openvpn` y `/etc/ufw` en
+Antes de cada cambio deja un respaldo de `/etc/openvpn`, `/etc/ufw` y `/etc/systemd/networkd.conf.d` en
 `/root/backups/openvpn-mt-<fecha>.tar.gz`.
 
 ## Requisitos

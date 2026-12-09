@@ -68,7 +68,7 @@ check_tun() {
 
 respaldar() {
   local destino r rutas=()
-  for r in etc/openvpn etc/ufw; do
+  for r in etc/openvpn etc/ufw etc/systemd/networkd.conf.d; do
     if [[ -e "/$r" ]]; then rutas+=("$r"); fi
   done
   if [[ ${#rutas[@]} -eq 0 ]]; then return 0; fi
@@ -238,6 +238,37 @@ EOF
   chmod 0700 "$SCRIPT_UP" "$SCRIPT_AUTH"
 }
 
+# Las reglas "from RED_BASE.N.1 lookup TABLA_BASE+N" las crea tunel-up.sh al subir cada túnel.
+# systemd-networkd, con ManageForeignRoutingPolicyRules=yes (valor de fábrica), borra al reiniciarse
+# las reglas que no son suyas, y unattended-upgrades lo reinicia al actualizar libc6/systemd: los
+# túneles siguen arriba, nadie repone las reglas y las respuestas a los abonados salen por la
+# interfaz pública. El drop-in se lo impide; además se reponen ahora las reglas que falten.
+NETWORKD_DROPIN="/etc/systemd/networkd.conf.d/50-openvpn-mikrotik-reglas.conf"
+
+proteger_reglas() {
+  local n tabla
+  if [[ -e /lib/systemd/system/systemd-networkd.service || -e /usr/lib/systemd/system/systemd-networkd.service ]]; then
+    install -d -m 0755 "$(dirname "$NETWORKD_DROPIN")"
+    printf '%s\n' \
+      "# openvpn_dns.sh: que systemd-networkd no borre al reiniciarse las reglas y rutas de los túneles" \
+      "# (las crea ${SCRIPT_UP}). Vale desde el próximo reinicio de systemd-networkd." \
+      "[Network]" \
+      "ManageForeignRoutingPolicyRules=no" \
+      "ManageForeignRoutes=no" > "$NETWORKD_DROPIN"
+    chmod 0644 "$NETWORKD_DROPIN"
+    log "systemd-networkd ya no borrará las reglas de los túneles (${NETWORKD_DROPIN})."
+  fi
+  for (( n = 1; n <= MAX_MIKROTIK; n++ )); do
+    ip -4 addr show dev "tun${n}" 2>/dev/null | grep -q "inet ${RED_BASE}.${n}.1/" || continue
+    tabla=$(( TABLA_BASE + n ))
+    ip route replace default dev "tun${n}" table "$tabla"
+    if ! ip rule show | grep -q "from ${RED_BASE}.${n}.1 lookup ${tabla}\b"; then
+      ip rule add from "${RED_BASE}.${n}.1" lookup "$tabla" priority "$tabla"
+      warn "tun${n}: faltaba la regla from ${RED_BASE}.${n}.1 lookup ${tabla}; repuesta."
+    fi
+  done
+}
+
 instalar() {
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y openvpn easy-rsa openssl ca-certificates curl iproute2 dialog
@@ -247,6 +278,7 @@ instalar() {
   install -d -m 0700 "$DIR_MT"
   crear_pki
   escribir_scripts
+  proteger_reglas
   touch "$USUARIOS"
   chmod 0600 "$USUARIOS"
 
